@@ -57,7 +57,22 @@ function setDefaultTitle() {
   const m = now.getMonth() + 1;
   const d = now.getDate();
   const yy = String(now.getFullYear()).slice(-2);
-  titleInput.value = `Set List ${m}/${d}/${yy}`; }  // 2. Fetch CSV Directly from Google Sheets async function loadSheetCSV() { const pool = document.getElementById('pool-list'); if (pool) { pool.innerHTML = '<div class="p-3 text-slate-400 text-xs font-mono">⏳ Loading songs from Google Sheet...</div>'; }  const csvUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${SHEET_GID}`;  try { const res = await fetch(csvUrl); if (!res.ok) { throw new Error(`HTTP ${res.status}: Ensure Google Sheet is shared with 'Anyone with the link can view'`);
+  titleInput.value = `Set List ${m}/${d}/${yy}`;
+}
+
+// 2. Fetch CSV Directly from Google Sheets
+async function loadSheetCSV() {
+  const pool = document.getElementById('pool-list');
+  if (pool) {
+    pool.innerHTML = '<div class="p-3 text-slate-400 text-xs font-mono">⏳ Loading songs from Google Sheet...</div>';
+  }
+
+  const csvUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${SHEET_GID}`;
+
+  try {
+    const res = await fetch(csvUrl);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}: Ensure Google Sheet is shared with 'Anyone with the link can view'`);
     }
     const csvText = await res.text();
     parseCSVAndIngest(csvText);
@@ -72,7 +87,81 @@ function setDefaultTitle() {
     const msg = document.getElementById('error-msg');
     if (banner && msg) {
       banner.classList.remove('hidden');
-      msg.innerText = `Google Sheet Load Failure: ${err.message}`; } } }  // 3. Robust CSV Parser function parseCSV(text) { const lines = []; let row = ['']; let inQuotes = false;  for (let i = 0; i < text.length; i++) { const char = text[i]; const next = text[i + 1];  if (char === '"') { if (inQuotes && next === '"') { row[row.length - 1] += '"'; i++; } else { inQuotes = !inQuotes; } } else if (char === ',' && !inQuotes) { row.push(''); } else if ((char === '\r' \vert{}\vert{} char === '\n') && !inQuotes) { if (char === '\r' && next === '\n') i++; lines.push(row); row = ['']; } else { row[row.length - 1] += char; } } if (row.length > 1 \vert{}\vert{} row[0] !== '') lines.push(row); return lines; }  // 4. Ingest & Gate Data function parseCSVAndIngest(csvText) { const rows = parseCSV(csvText); allSongs = [];  // Data starts at Sheet Row 4 (index 3). Row index 2 contains headers. for (let i = 3; i < rows.length; i++) { const r = rows[i]; if (!r \vert{}\vert{} r.length === 0) continue;  const title = (r[0] \vert{}\vert{} '').trim(); const genre = (r[2] \vert{}\vert{} '').trim(); const rawReady = (r[5] \vert{}\vert{} '').trim().toUpperCase(); const rawPBass = (r[6] \vert{}\vert{} '').trim(); const rawHorns = (r[7] \vert{}\vert{} '').trim(); const rawTime = (r[10] \vert{}\vert{} '').trim();  // STRICT CRITERION: Title must exist AND Ready must be strictly 'A' or 'B' if (!title \vert{}\vert{} (rawReady !== 'A' && rawReady !== 'B')) { continue; }  const isHoliday = /holiday/i.test(genre) \vert{}\vert{} /\b(christmas\vert{}xmas\vert{}santa\vert{}noel\vert{}winter wonderland\vert{}jingle)\b/i.test(title);  allSongs.push({ id: `song_${i}_${title.replace(/[^a-zA-Z0-9]/g, '')}`, title, genre, ready: rawReady, pBass: rawPBass !== '' && rawPBass !== '0' && rawPBass.toLowerCase() !== 'no', horns: rawHorns !== '' && rawHorns !== '0' && rawHorns.toLowerCase() !== 'no', duration: rawTime \vert{}\vert{} '3:00', isHoliday, isCopy: false }); }  console.log(`Ingested ${allSongs.length} eligible songs (A/B Ready).`);
+      msg.innerText = `Google Sheet Load Failure: ${err.message}`;
+    }
+  }
+}
+
+// 3. Robust CSV Parser
+function parseCSV(text) {
+  const lines = [];
+  let row = [''];
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const next = text[i + 1];
+
+    if (char === '"') {
+      if (inQuotes && next === '"') {
+        row[row.length - 1] += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      row.push('');
+    } else if ((char === '\r' || char === '\n') && !inQuotes) {
+      if (char === '\r' && next === '\n') i++;
+      lines.push(row);
+      row = [''];
+    } else {
+      row[row.length - 1] += char;
+    }
+  }
+  if (row.length > 1 || row[0] !== '') lines.push(row);
+  return lines;
+}
+
+// 4. Ingest & Gate Data
+function parseCSVAndIngest(csvText) {
+  const rows = parseCSV(csvText);
+  allSongs = [];
+
+  // Data starts at Sheet Row 4 (index 3). Row index 2 contains headers.
+  for (let i = 3; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || r.length === 0) continue;
+
+    const title = (r[0] || '').trim();
+    const genre = (r[2] || '').trim();
+    const rawReady = (r[5] || '').trim().toUpperCase();
+    const rawPBass = (r[6] || '').trim();
+    const rawHorns = (r[7] || '').trim();
+    const rawTime = (r[10] || '').trim();
+
+    // STRICT CRITERION: Title must exist AND Ready must be strictly 'A' or 'B'
+    if (!title || (rawReady !== 'A' && rawReady !== 'B')) {
+      continue;
+    }
+
+    const isHoliday = /holiday/i.test(genre) ||
+                      /\b(christmas|xmas|santa|noel|winter wonderland|jingle)\b/i.test(title);
+
+    allSongs.push({
+      id: `song_${i}_${title.replace(/[^a-zA-Z0-9]/g, '')}`,
+      title,
+      genre,
+      ready: rawReady,
+      pBass: rawPBass !== '' && rawPBass !== '0' && rawPBass.toLowerCase() !== 'no',
+      horns: rawHorns !== '' && rawHorns !== '0' && rawHorns.toLowerCase() !== 'no',
+      duration: rawTime || '3:00',
+      isHoliday,
+      isCopy: false
+    });
+  }
+
+  console.log(`Ingested ${allSongs.length} eligible songs (A/B Ready).`);
   renderPool();
 }
 
@@ -85,7 +174,7 @@ function getGenreTitleClass(song) {
   return 'title-other';
 }
 
-// 5. Render Candidate Cards to #pool-list (Strictly Alphabetical)
+// 5. Render Candidate Cards to #pool-list
 function renderPool() {
   const pool = document.getElementById('pool-list');
   const countBadge = document.getElementById('pool-count');
@@ -107,11 +196,6 @@ function renderPool() {
 
     return true;
   });
-
-  // Sort strictly alphabetically by title regardless of Readiness (A/B)
-  visibleSongs.sort((a, b) =>
-    a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })
-  );
 
   pool.innerHTML = '';
 
@@ -278,7 +362,194 @@ function calculateColumnStats(containerId, countId, timeId) {
   if (timeEl) {
     const mins = Math.floor(totalSec / 60);
     const secs = totalSec % 60;
-    timeEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`; } }  // 9. Event Listeners & UI Hooks function setupEventListeners() { const syncBtn = document.getElementById('btn-reload-sheet'); if (syncBtn) { syncBtn.addEventListener('click', () => loadSheetCSV()); }  const resetBtn = document.getElementById('btn-reset'); if (resetBtn) { resetBtn.addEventListener('click', () => { allSongs = allSongs.filter(s => !s.isCopy); document.getElementById('set1-list').innerHTML = ''; document.getElementById('set1-res-list').innerHTML = ''; document.getElementById('set2-list').innerHTML = ''; document.getElementById('set2-res-list').innerHTML = ''; updateSetStats(); renderPool(); }); }  document.querySelectorAll('[data-filter]').forEach(btn => { btn.addEventListener('click', () => { document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active')); btn.classList.add('active'); activeFilter = btn.getAttribute('data-filter'); renderPool(); }); });  const holidayBtn = document.getElementById('btn-holiday-toggle'); if (holidayBtn) { holidayBtn.addEventListener('click', () => { showHoliday = !showHoliday; holidayBtn.classList.toggle('active', showHoliday); document.body.classList.toggle('holiday-highlight', showHoliday); renderPool(); }); }  // Export Dropdown const exportBtn = document.getElementById('btn-export-dropdown'); const exportMenu = document.getElementById('export-menu'); if (exportBtn && exportMenu) { exportBtn.addEventListener('click', (e) => { e.stopPropagation(); exportMenu.classList.toggle('hidden'); }); document.addEventListener('click', () => exportMenu.classList.add('hidden')); }  const btnStandard = document.getElementById('btn-export-standard'); if (btnStandard) { btnStandard.addEventListener('click', () => exportWordDoc('standard')); }  const btnGeoff = document.getElementById('btn-export-geoff'); if (btnGeoff) { btnGeoff.addEventListener('click', () => exportWordDoc('geoff')); }  // Setup Plain Text Import Modal setupImportModal(); }  // 10. Plain Text Import Modal Logic function setupImportModal() { const importModal = document.getElementById('import-modal'); const openBtn = document.getElementById('btn-open-import-modal'); const closeBtn = document.getElementById('btn-close-import'); const runBtn = document.getElementById('btn-run-import'); const textarea = document.getElementById('import-textarea');  if (!importModal \vert{}\vert{} !openBtn \vert{}\vert{} !closeBtn \vert{}\vert{} !runBtn \vert{}\vert{} !textarea) return;  openBtn.addEventListener('click', () => { textarea.value = ''; importModal.classList.remove('hidden'); textarea.focus(); });  closeBtn.addEventListener('click', () => { importModal.classList.add('hidden'); });  runBtn.addEventListener('click', () => { const rawText = textarea.value.trim(); if (!rawText) { importModal.classList.add('hidden'); return; } parseAndImportText(rawText); importModal.classList.add('hidden'); }); }  function parseAndImportText(text) { const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean); let currentTarget = null; let parsedTitle = null;  // Clear existing sets and any prior copies before importing allSongs = allSongs.filter(s => !s.isCopy); document.getElementById('set1-list').innerHTML = ''; document.getElementById('set1-res-list').innerHTML = ''; document.getElementById('set2-list').innerHTML = ''; document.getElementById('set2-res-list').innerHTML = '';  for (let i = 0; i < lines.length; i++) { const line = lines[i]; const upper = line.toUpperCase();  // 1. Check for Set / Section Headers if (upper.includes('SET ONE') \vert{}\vert{} upper.includes('SET 1')) { currentTarget = document.getElementById('set1-list'); continue; } if (upper.includes('SET TWO') \vert{}\vert{} upper.includes('SET 2')) { currentTarget = document.getElementById('set2-list'); continue; } if (upper.includes('RESERVE') \vert{}\vert{} upper.includes('ALTERNATES')) { // Default to Set 2 reserve if we're past Set 1, otherwise Set 1 reserve if (currentTarget === document.getElementById('set1-list')) { currentTarget = document.getElementById('set1-res-list'); } else { currentTarget = document.getElementById('set2-res-list'); } continue; }  // 2. Text encountered BEFORE any set header is treated as the Setlist / Gig Title if (!currentTarget) { if (!parsedTitle) { parsedTitle = line; const gigTitleInput = document.getElementById('gig-title'); if (gigTitleInput) gigTitleInput.value = line; } continue; }  // 3. Ignore summary lines (e.g. "15 songs 60 mins.", "15 Songs – 60 mins.", "12 songs", "45 mins") if (/\b\d+\s*songs?\b/i.test(line) \vert{}\vert{} /\b\d+\s*mins?\.?\b/i.test(line)) { continue; }  // 4. Strip leading numbering, bullets, dashes (e.g., "1. Song", "- Song", "1 ) Song") const cleanedLine = line.replace(/^[\d]+[\.\)\-\s]+/, '').replace(/^[\-\*•]\s*/, '').trim(); if (!cleanedLine) continue;  const lowerCleaned = cleanedLine.toLowerCase();  // 5. Cues logic: // Anything starting with "switch", "cue:", or explicitly designated cues const isExplicitCue = /^switch\b/i.test(cleanedLine) \vert{}\vert{} /^cue\s*:/i.test(cleanedLine) \vert{}\vert{} lowerCleaned === 'acoustic guitar' \vert{}\vert{} lowerCleaned === 'break' \vert{}\vert{} lowerCleaned === 'intermission';  if (isExplicitCue) { currentTarget.appendChild(createCueCard(cleanedLine)); continue; }  // 6. Song Matching: // Try exact alphanumeric match against allSongs from the sheet const normLine = lowerCleaned.replace(/[^a-z0-9]/g, ''); let matchedSong = allSongs.find(s => s.title.toLowerCase().replace(/[^a-z0-9]/g, '') === normLine);  // If no direct alphanumeric match, try containment match (e.g. "Fly Me to the Moon" matching "Fly Me To The Moon (In Other Words)") if (!matchedSong && normLine.length > 5) { matchedSong = allSongs.find(s => { const normSheet = s.title.toLowerCase().replace(/[^a-z0-9]/g, ''); return normSheet.includes(normLine) \vert{}\vert{} normLine.includes(normSheet); }); }  if (matchedSong) { // If this song was already placed in a set during this import, create a copy so both sets keep it const alreadyPlaced = document.querySelector(`#set1-list [data-id="${matchedSong.id}"], #set1-res-list [data-id="${matchedSong.id}"], #set2-list [data-id="${matchedSong.id}"], #set2-res-list [data-id="${matchedSong.id}"]`); if (alreadyPlaced) { const copySong = { ...matchedSong, id: `${matchedSong.id}_copy_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    timeEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  }
+}
+
+// 9. Event Listeners & UI Hooks
+function setupEventListeners() {
+  const syncBtn = document.getElementById('btn-reload-sheet');
+  if (syncBtn) {
+    syncBtn.addEventListener('click', () => loadSheetCSV());
+  }
+
+  const resetBtn = document.getElementById('btn-reset');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      allSongs = allSongs.filter(s => !s.isCopy);
+      document.getElementById('set1-list').innerHTML = '';
+      document.getElementById('set1-res-list').innerHTML = '';
+      document.getElementById('set2-list').innerHTML = '';
+      document.getElementById('set2-res-list').innerHTML = '';
+      updateSetStats();
+      renderPool();
+    });
+  }
+
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeFilter = btn.getAttribute('data-filter');
+      renderPool();
+    });
+  });
+
+  const holidayBtn = document.getElementById('btn-holiday-toggle');
+  if (holidayBtn) {
+    holidayBtn.addEventListener('click', () => {
+      showHoliday = !showHoliday;
+      holidayBtn.classList.toggle('active', showHoliday);
+      document.body.classList.toggle('holiday-highlight', showHoliday);
+      renderPool();
+    });
+  }
+
+  // Export Dropdown
+  const exportBtn = document.getElementById('btn-export-dropdown');
+  const exportMenu = document.getElementById('export-menu');
+  if (exportBtn && exportMenu) {
+    exportBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.toggle('hidden');
+    });
+    document.addEventListener('click', () => exportMenu.classList.add('hidden'));
+  }
+
+  const btnStandard = document.getElementById('btn-export-standard');
+  if (btnStandard) {
+    btnStandard.addEventListener('click', () => exportWordDoc('standard'));
+  }
+
+  const btnGeoff = document.getElementById('btn-export-geoff');
+  if (btnGeoff) {
+    btnGeoff.addEventListener('click', () => exportWordDoc('geoff'));
+  }
+
+  // Setup Plain Text Import Modal
+  setupImportModal();
+}
+
+// 10. Plain Text Import Modal Logic
+function setupImportModal() {
+  const importModal = document.getElementById('import-modal');
+  const openBtn = document.getElementById('btn-open-import-modal');
+  const closeBtn = document.getElementById('btn-close-import');
+  const runBtn = document.getElementById('btn-run-import');
+  const textarea = document.getElementById('import-textarea');
+
+  if (!importModal || !openBtn || !closeBtn || !runBtn || !textarea) return;
+
+  openBtn.addEventListener('click', () => {
+    textarea.value = '';
+    importModal.classList.remove('hidden');
+    textarea.focus();
+  });
+
+  closeBtn.addEventListener('click', () => {
+    importModal.classList.add('hidden');
+  });
+
+  runBtn.addEventListener('click', () => {
+    const rawText = textarea.value.trim();
+    if (!rawText) {
+      importModal.classList.add('hidden');
+      return;
+    }
+    parseAndImportText(rawText);
+    importModal.classList.add('hidden');
+  });
+}
+
+function parseAndImportText(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let currentTarget = null;
+  let parsedTitle = null;
+
+  // Clear existing sets and any prior copies before importing
+  allSongs = allSongs.filter(s => !s.isCopy);
+  document.getElementById('set1-list').innerHTML = '';
+  document.getElementById('set1-res-list').innerHTML = '';
+  document.getElementById('set2-list').innerHTML = '';
+  document.getElementById('set2-res-list').innerHTML = '';
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const upper = line.toUpperCase();
+
+    // 1. Check for Set / Section Headers
+    if (upper.includes('SET ONE') || upper.includes('SET 1')) {
+      currentTarget = document.getElementById('set1-list');
+      continue;
+    }
+    if (upper.includes('SET TWO') || upper.includes('SET 2')) {
+      currentTarget = document.getElementById('set2-list');
+      continue;
+    }
+    if (upper.includes('RESERVE') || upper.includes('ALTERNATES')) {
+      // Default to Set 2 reserve if we're past Set 1, otherwise Set 1 reserve
+      if (currentTarget === document.getElementById('set1-list')) {
+        currentTarget = document.getElementById('set1-res-list');
+      } else {
+        currentTarget = document.getElementById('set2-res-list');
+      }
+      continue;
+    }
+
+    // 2. Text encountered BEFORE any set header is treated as the Setlist / Gig Title
+    if (!currentTarget) {
+      if (!parsedTitle) {
+        parsedTitle = line;
+        const gigTitleInput = document.getElementById('gig-title');
+        if (gigTitleInput) gigTitleInput.value = line;
+      }
+      continue;
+    }
+
+    // 3. Ignore summary lines (e.g. "15 songs 60 mins.", "15 Songs – 60 mins.", "12 songs", "45 mins")
+    if (/\b\d+\s*songs?\b/i.test(line) || /\b\d+\s*mins?\.?\b/i.test(line)) {
+      continue;
+    }
+
+    // 4. Strip leading numbering, bullets, dashes (e.g., "1. Song", "- Song", "1 ) Song")
+    const cleanedLine = line.replace(/^[\d]+[\.\)\-\s]+/, '').replace(/^[\-\*•]\s*/, '').trim();
+    if (!cleanedLine) continue;
+
+    const lowerCleaned = cleanedLine.toLowerCase();
+
+    // 5. Cues logic:
+    // Anything starting with "switch", "cue:", or explicitly designated cues
+    const isExplicitCue = /^switch\b/i.test(cleanedLine) ||
+                          /^cue\s*:/i.test(cleanedLine) ||
+                          lowerCleaned === 'acoustic guitar' ||
+                          lowerCleaned === 'break' ||
+                          lowerCleaned === 'intermission';
+
+    if (isExplicitCue) {
+      currentTarget.appendChild(createCueCard(cleanedLine));
+      continue;
+    }
+
+    // 6. Song Matching:
+    // Try exact alphanumeric match against allSongs from the sheet
+    const normLine = lowerCleaned.replace(/[^a-z0-9]/g, '');
+    let matchedSong = allSongs.find(s => s.title.toLowerCase().replace(/[^a-z0-9]/g, '') === normLine);
+
+    // If no direct alphanumeric match, try containment match (e.g. "Fly Me to the Moon" matching "Fly Me To The Moon (In Other Words)")
+    if (!matchedSong && normLine.length > 5) {
+      matchedSong = allSongs.find(s => {
+        const normSheet = s.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+        return normSheet.includes(normLine) || normLine.includes(normSheet);
+      });
+    }
+
+    if (matchedSong) {
+      // If this song was already placed in a set during this import, create a copy so both sets keep it
+      const alreadyPlaced = document.querySelector(`#set1-list [data-id="${matchedSong.id}"], #set1-res-list [data-id="${matchedSong.id}"], #set2-list [data-id="${matchedSong.id}"], #set2-res-list [data-id="${matchedSong.id}"]`);
+      if (alreadyPlaced) {
+        const copySong = {
+          ...matchedSong,
+          id: `${matchedSong.id}_copy_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           isCopy: true
         };
         allSongs.push(copySong);
@@ -336,7 +607,8 @@ function exportWordDoc(format = 'standard') {
   };
 
   const buildSetHtml = (listId, resId, label) => {
-    const mainCards = document.querySelectorAll(`#${listId} .song-card`); const resCards = document.querySelectorAll(`#${resId} .song-card`);
+    const mainCards = document.querySelectorAll(`#${listId} .song-card`);
+    const resCards = document.querySelectorAll(`#${resId} .song-card`);
     if (mainCards.length === 0 && resCards.length === 0) return '';
 
     const stats = getSetStatsData(listId);
@@ -368,9 +640,9 @@ function exportWordDoc(format = 'standard') {
 
     if (stats.count > 0) {
       if (format === 'geoff') {
-        html += `<div style="color: #C00000; font-size: 15pt; font-weight: normal; margin-top: 8pt; margin-bottom: 8pt;">${stats.count} songs –${stats.mins} mins.</div>`;
+        html += `<div style="color: #C00000; font-size: 15pt; font-weight: normal; margin-top: 8pt; margin-bottom: 8pt;">${stats.count} songs – ${stats.mins} mins.</div>`;
       } else {
-        html += `<div style="color: #000000; font-size: 13.5pt; font-weight: normal; margin-top: 6pt; margin-bottom: 6pt;">${stats.count} songs –${stats.mins} mins.</div>`;
+        html += `<div style="color: #000000; font-size: 13.5pt; font-weight: normal; margin-top: 6pt; margin-bottom: 6pt;">${stats.count} songs – ${stats.mins} mins.</div>`;
       }
     }
 
@@ -417,4 +689,27 @@ function exportWordDoc(format = 'standard') {
       <meta charset='utf-8'>
       <title>${escapeHtml(gigTitle)}</title>
       <style>
-        @page { size: 8.5in
+        @page { size: 8.5in 11in; margin: 0.75in; }
+        body { font-family: ${format === 'geoff' ? "'Calibri', sans-serif" : "'Aptos', sans-serif"}; color: #000; }
+        table { width: 100%; border-collapse: collapse; }
+        td { width: 50%; vertical-align: top; padding-right: 20pt; }
+        td + td { padding-right: 0; padding-left: 20pt; }
+      </style>
+    </head>
+    <body>
+      <div style="${titleStyle}">${escapeHtml(gigTitle)}</div>
+      <table><tr><td>${col1Html}</td><td>${col2Html}</td></tr></table>
+    </body>
+    </html>
+  `;
+
+  const blob = new Blob(['\ufeff', docContent], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${gigTitle.replace(/[^a-zA-Z0-9_-]/g, '_')}_${format}.doc`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
