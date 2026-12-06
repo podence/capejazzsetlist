@@ -156,7 +156,8 @@ function parseCSVAndIngest(csvText) {
       pBass: rawPBass !== '' && rawPBass !== '0' && rawPBass.toLowerCase() !== 'no',
       horns: rawHorns !== '' && rawHorns !== '0' && rawHorns.toLowerCase() !== 'no',
       duration: rawTime || '3:00',
-      isHoliday
+      isHoliday,
+      isCopy: false
     });
   }
 
@@ -207,7 +208,7 @@ function renderPool() {
   }
 }
 
-// 6. Song Card Builder
+// 6. Song Card Builder (with Duplicate button)
 function createSongCard(song) {
   const card = document.createElement('div');
   const holidayCardClass = song.isHoliday ? 'genre-holiday-card' : '';
@@ -219,9 +220,14 @@ function createSongCard(song) {
   const titleClass = getGenreTitleClass(song);
 
   card.innerHTML = `
-    <div class="flex items-center justify-between mb-1.5 pointer-events-none">
-      <span class="${titleClass} font-semibold">${escapeHtml(song.title)}</span>
-      <span class="font-mono text-[11px] text-slate-400">${song.duration}</span>
+    <div class="flex items-center justify-between mb-1.5 gap-2">
+      <span class="${titleClass} font-semibold pointer-events-none">${escapeHtml(song.title)}</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" class="btn-duplicate-song px-1.5 py-0.5 rounded bg-slate-800 hover:bg-cyan-900 text-slate-300 hover:text-cyan-200 border border-slate-700 text-[10px] font-medium cursor-pointer transition-colors" title="Create a copy below">
+          Duplicate
+        </button>
+        <span class="font-mono text-[11px] text-slate-400 pointer-events-none">${song.duration}</span>
+      </div>
     </div>
     <div class="flex items-center justify-between text-[10px] pointer-events-none">
       <div class="flex items-center gap-1.5">
@@ -234,6 +240,30 @@ function createSongCard(song) {
       ${song.genre ? `<span class="text-slate-500 italic">${escapeHtml(song.genre)}</span>` : ''}
     </div>
   `;
+
+  const dupBtn = card.querySelector('.btn-duplicate-song');
+  dupBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const copySong = {
+      ...song,
+      id: `${song.id}_copy_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      isCopy: true
+    };
+    const idx = allSongs.findIndex(s => s.id === song.id);
+    if (idx !== -1) {
+      allSongs.splice(idx + 1, 0, copySong);
+    } else {
+      allSongs.push(copySong);
+    }
+    const newCard = createSongCard(copySong);
+    card.after(newCard);
+    updateSetStats();
+    if (card.parentElement && card.parentElement.id === 'pool-list') {
+      const countBadge = document.getElementById('pool-count');
+      if (countBadge) countBadge.innerText = document.querySelectorAll('#pool-list .song-card').length;
+    }
+  });
+
   return card;
 }
 
@@ -346,6 +376,7 @@ function setupEventListeners() {
   const resetBtn = document.getElementById('btn-reset');
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
+      allSongs = allSongs.filter(s => !s.isCopy);
       document.getElementById('set1-list').innerHTML = '';
       document.getElementById('set1-res-list').innerHTML = '';
       document.getElementById('set2-list').innerHTML = '';
@@ -435,7 +466,8 @@ function parseAndImportText(text) {
   let currentTarget = null;
   let parsedTitle = null;
 
-  // Clear existing sets before importing
+  // Clear existing sets and any prior copies before importing
+  allSongs = allSongs.filter(s => !s.isCopy);
   document.getElementById('set1-list').innerHTML = '';
   document.getElementById('set1-res-list').innerHTML = '';
   document.getElementById('set2-list').innerHTML = '';
@@ -512,7 +544,19 @@ function parseAndImportText(text) {
     }
 
     if (matchedSong) {
-      currentTarget.appendChild(createSongCard(matchedSong));
+      // If this song was already placed in a set during this import, create a copy so both sets keep it
+      const alreadyPlaced = document.querySelector(`#set1-list [data-id="${matchedSong.id}"], #set1-res-list [data-id="${matchedSong.id}"], #set2-list [data-id="${matchedSong.id}"], #set2-res-list [data-id="${matchedSong.id}"]`);
+      if (alreadyPlaced) {
+        const copySong = {
+          ...matchedSong,
+          id: `${matchedSong.id}_copy_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          isCopy: true
+        };
+        allSongs.push(copySong);
+        currentTarget.appendChild(createSongCard(copySong));
+      } else {
+        currentTarget.appendChild(createSongCard(matchedSong));
+      }
     } else {
       // 7. Unknown song: Default to treating as a regular SONG rather than a cue!
       const fallbackSong = {
@@ -523,7 +567,8 @@ function parseAndImportText(text) {
         pBass: false,
         horns: false,
         duration: '3:00',
-        isHoliday: /\b(christmas|xmas|santa|noel|winter wonderland|jingle)\b/i.test(cleanedLine)
+        isHoliday: /\b(christmas|xmas|santa|noel|winter wonderland|jingle)\b/i.test(cleanedLine),
+        isCopy: false
       };
       currentTarget.appendChild(createSongCard(fallbackSong));
     }
